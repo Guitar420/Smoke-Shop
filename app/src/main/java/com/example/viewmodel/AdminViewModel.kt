@@ -297,6 +297,7 @@ class AdminViewModel(
         holidayHours: Double,
         notes: String,
         overrideRate: Double?,
+        isDayOff: Boolean = false,
         onComplete: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
@@ -309,11 +310,16 @@ class AdminViewModel(
                 notes = notes,
                 enteredByRole = UserRole.ADMIN,
                 overrideRate = overrideRate,
+                isDayOff = isDayOff,
             )
             _isBusy.value = false
             result
                 .onSuccess {
-                    _message.value = "Shift logged for ${employee.fullName}."
+                    _message.value = if (isDayOff) {
+                        "Off day marked for ${employee.fullName}."
+                    } else {
+                        "Shift logged for ${employee.fullName}."
+                    }
                     onComplete(true)
                 }
                 .onFailure {
@@ -330,6 +336,7 @@ class AdminViewModel(
         holidayHours: Double,
         notes: String,
         overrideRate: Double?,
+        isDayOff: Boolean = false,
         onComplete: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
@@ -342,11 +349,12 @@ class AdminViewModel(
                 notes = notes,
                 isAdmin = true,
                 overrideRate = overrideRate,
+                isDayOff = isDayOff,
             )
             _isBusy.value = false
             result
                 .onSuccess {
-                    _message.value = "Shift updated."
+                    _message.value = if (isDayOff) "Off day updated." else "Shift updated."
                     onComplete(true)
                 }
                 .onFailure {

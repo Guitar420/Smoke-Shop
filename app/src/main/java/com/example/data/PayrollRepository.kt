@@ -493,6 +493,7 @@ class PayrollRepository(
         notes: String,
         enteredByRole: UserRole,
         overrideRate: Double? = null,
+        isDayOff: Boolean = false,
     ): Result<Unit> {
         var path = "time_entries"
         return try {
@@ -504,26 +505,32 @@ class PayrollRepository(
                     "You can only log hours for your own employee profile."
                 }
             }
-            val regH = PayrollMath.round2(regularHours)
-            val holH = PayrollMath.round2(holidayHours)
+            val regH = if (isDayOff) 0.0 else PayrollMath.round2(regularHours)
+            val holH = if (isDayOff) 0.0 else PayrollMath.round2(holidayHours)
             val rate = PayrollMath.round2(overrideRate ?: employee.hourlyRate)
             val trimmedNotes = notes.trim()
 
             require(PayrollMath.isValidIsoDate(workDate)) { "Invalid date format." }
             require(regH in 0.0..24.0) { "Regular hours must be between 0 and 24." }
             require(holH in 0.0..24.0) { "Holiday hours must be between 0 and 24." }
-            if (holH > 0.0) {
-                require(PayrollMath.isCompanyHoliday(workDate)) {
-                    "Holiday pay (1.5×) applies only to Thanksgiving, Christmas Eve, and Christmas Day."
+            if (!isDayOff) {
+                if (holH > 0.0) {
+                    require(PayrollMath.isCompanyHoliday(workDate)) {
+                        "Holiday pay (1.5×) applies only to Thanksgiving, Christmas Eve, and Christmas Day."
+                    }
                 }
-            }
-            require((regH + holH) > 0.0 && (regH + holH) <= 24.0) {
-                "Total shift hours must be greater than 0 and up to 24."
+                require((regH + holH) > 0.0 && (regH + holH) <= 24.0) {
+                    "Total shift hours must be greater than 0 and up to 24."
+                }
             }
             require(rate in 0.01..500.0) { "Hourly rate must be between $0.01 and $500.00." }
             require(trimmedNotes.length <= 240) { "Notes must be 240 characters or fewer." }
 
-            val (regPay, holPay, totalPay) = PayrollMath.computeTotalPay(regH, holH, rate)
+            val (regPay, holPay, totalPay) = if (isDayOff) {
+                Triple(0.0, 0.0, 0.0)
+            } else {
+                PayrollMath.computeTotalPay(regH, holH, rate)
+            }
             val weekStart = PayrollMath.weekStartForDate(workDate)
 
             val docRef = db.collection("time_entries").document()
@@ -542,6 +549,7 @@ class PayrollRepository(
                 "regularPay" to regPay,
                 "holidayPay" to holPay,
                 "totalPay" to totalPay,
+                "isDayOff" to isDayOff,
                 "notes" to trimmedNotes,
                 "enteredByUid" to uid,
                 "enteredByRole" to roleStr,
@@ -566,13 +574,14 @@ class PayrollRepository(
         notes: String,
         isAdmin: Boolean,
         overrideRate: Double? = null,
+        isDayOff: Boolean = false,
     ): Result<Unit> {
         val path = "time_entries/${existing.id}"
         return try {
             requireUserId()
             require(existing.id.isNotBlank()) { "Missing shift ID." }
-            val regH = PayrollMath.round2(regularHours)
-            val holH = PayrollMath.round2(holidayHours)
+            val regH = if (isDayOff) 0.0 else PayrollMath.round2(regularHours)
+            val holH = if (isDayOff) 0.0 else PayrollMath.round2(holidayHours)
             val rate = if (isAdmin && overrideRate != null) {
                 PayrollMath.round2(overrideRate)
             } else {
@@ -583,18 +592,24 @@ class PayrollRepository(
             require(PayrollMath.isValidIsoDate(workDate)) { "Invalid date format." }
             require(regH in 0.0..24.0) { "Regular hours must be between 0 and 24." }
             require(holH in 0.0..24.0) { "Holiday hours must be between 0 and 24." }
-            if (holH > 0.0) {
-                require(PayrollMath.isCompanyHoliday(workDate)) {
-                    "Holiday pay (1.5×) applies only to Thanksgiving, Christmas Eve, and Christmas Day."
+            if (!isDayOff) {
+                if (holH > 0.0) {
+                    require(PayrollMath.isCompanyHoliday(workDate)) {
+                        "Holiday pay (1.5×) applies only to Thanksgiving, Christmas Eve, and Christmas Day."
+                    }
                 }
-            }
-            require((regH + holH) > 0.0 && (regH + holH) <= 24.0) {
-                "Total shift hours must be greater than 0 and up to 24."
+                require((regH + holH) > 0.0 && (regH + holH) <= 24.0) {
+                    "Total shift hours must be greater than 0 and up to 24."
+                }
             }
             require(rate in 0.01..500.0) { "Hourly rate must be between $0.01 and $500.00." }
             require(trimmedNotes.length <= 240) { "Notes must be 240 characters or fewer." }
 
-            val (regPay, holPay, totalPay) = PayrollMath.computeTotalPay(regH, holH, rate)
+            val (regPay, holPay, totalPay) = if (isDayOff) {
+                Triple(0.0, 0.0, 0.0)
+            } else {
+                PayrollMath.computeTotalPay(regH, holH, rate)
+            }
             val weekStart = PayrollMath.weekStartForDate(workDate)
 
             val updates = mutableMapOf<String, Any>(
@@ -605,6 +620,7 @@ class PayrollRepository(
                 "regularPay" to regPay,
                 "holidayPay" to holPay,
                 "totalPay" to totalPay,
+                "isDayOff" to isDayOff,
                 "notes" to trimmedNotes,
                 "updatedAt" to FieldValue.serverTimestamp(),
             )

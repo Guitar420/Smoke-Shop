@@ -262,7 +262,8 @@ object PayrollMath {
                     regularPay = regP,
                     holidayPay = holP,
                     totalPay = round2(regP + holP),
-                    shiftCount = empEntries.size,
+                    shiftCount = empEntries.count { !it.isDayOff },
+                    offDays = empEntries.count { it.isDayOff },
                 )
             }
             .sortedByDescending { it.totalPay }
@@ -290,7 +291,8 @@ object PayrollMath {
                 regularPay = regP,
                 holidayPay = holP,
                 totalPay = round2(regP + holP),
-                shiftCount = storeEntries.size,
+                shiftCount = storeEntries.count { !it.isDayOff },
+                offDays = storeEntries.count { it.isDayOff },
             )
         }
     }

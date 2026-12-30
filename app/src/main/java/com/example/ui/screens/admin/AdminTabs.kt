@@ -66,6 +66,7 @@ import com.example.data.PayFrequency
 import com.example.data.PayrollMath
 import com.example.data.Store
 import com.example.data.TimeEntry
+import com.example.ui.components.DayOffBadge
 import com.example.ui.components.HolidayBadge
 import com.example.ui.components.MiniStatPill
 import com.example.ui.components.PayScheduleBadge
@@ -472,16 +473,15 @@ fun AdminStoresTab(
                 }
             } else {
                 items(storeEmployees, key = { it.id }) { emp ->
-                    val weekPay = snapshot.allWeekEntries
-                        .filter { it.employeeId == emp.id }
-                        .sumOf { it.totalPay }
-                    val weekHrs = snapshot.allWeekEntries
-                        .filter { it.employeeId == emp.id }
-                        .sumOf { it.totalHours }
+                    val empWeekEntries = snapshot.allWeekEntries.filter { it.employeeId == emp.id }
+                    val weekPay = empWeekEntries.sumOf { it.totalPay }
+                    val weekHrs = empWeekEntries.sumOf { it.totalHours }
+                    val weekOffDays = empWeekEntries.count { it.isDayOff }
                     EmployeeRowCard(
                         employee = emp,
                         weekPay = weekPay,
                         weekHours = weekHrs,
+                        weekOffDays = weekOffDays,
                         onEdit = { onEditEmployee(emp) },
                         onLogHours = { onLogHoursForEmployee(emp) },
                     )
@@ -496,6 +496,7 @@ private fun EmployeeRowCard(
     employee: Employee,
     weekPay: Double,
     weekHours: Double,
+    weekOffDays: Int = 0,
     onEdit: () -> Unit,
     onLogHours: () -> Unit,
 ) {
@@ -588,10 +589,16 @@ private fun EmployeeRowCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (weekHours > 0) {
-                        "This week: ${PayrollMath.formatHours(weekHours)}h · ${PayrollMath.formatCurrency(weekPay)}"
-                    } else {
-                        if (employee.linkedUid.isNotBlank()) "Login linked · No hours yet" else "Awaiting first sign-in"
+                    text = buildString {
+                        when {
+                            weekHours > 0 -> {
+                                append("This week: ${PayrollMath.formatHours(weekHours)}h · ${PayrollMath.formatCurrency(weekPay)}")
+                                if (weekOffDays > 0) append(" · $weekOffDays off")
+                            }
+                            weekOffDays > 0 -> append("This week: $weekOffDays off day${if (weekOffDays == 1) "" else "s"}")
+                            employee.linkedUid.isNotBlank() -> append("Login linked · No hours yet")
+                            else -> append("Awaiting first sign-in")
+                        }
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -905,7 +912,10 @@ private fun EmployeeSummaryCard(summary: EmployeeWeeklySummary) {
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = "${summary.shiftCount} shift${if (summary.shiftCount == 1) "" else "s"}",
+                    text = buildString {
+                        append("${summary.shiftCount} shift${if (summary.shiftCount == 1) "" else "s"}")
+                        if (summary.offDays > 0) append(" · ${summary.offDays} off")
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -943,14 +953,19 @@ private fun AdminShiftRowCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (entry.holidayHours > 0.0) {
-                        HolidayBadge()
+                    when {
+                        entry.isDayOff -> DayOffBadge()
+                        entry.holidayHours > 0.0 -> HolidayBadge()
                     }
                 }
                 Text(
-                    text = "${PayrollMath.formatShortDate(entry.workDate)} · ${entry.storeName} · " +
-                        "${PayrollMath.formatHours(entry.regularHours)}h reg" +
-                        if (entry.holidayHours > 0) " + ${PayrollMath.formatHours(entry.holidayHours)}h hol" else "",
+                    text = if (entry.isDayOff) {
+                        "${PayrollMath.formatShortDate(entry.workDate)} · ${entry.storeName} · Off day (0h)"
+                    } else {
+                        "${PayrollMath.formatShortDate(entry.workDate)} · ${entry.storeName} · " +
+                            "${PayrollMath.formatHours(entry.regularHours)}h reg" +
+                            if (entry.holidayHours > 0) " + ${PayrollMath.formatHours(entry.holidayHours)}h hol" else ""
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -965,9 +980,9 @@ private fun AdminShiftRowCard(
                 }
             }
             Text(
-                text = PayrollMath.formatCurrency(entry.totalPay),
+                text = if (entry.isDayOff) "Off" else PayrollMath.formatCurrency(entry.totalPay),
                 style = TabularMoneyStyle.copy(fontSize = 15.sp),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = if (entry.isDayOff) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(end = 4.dp),
             )
             IconButton(onClick = onEdit) {

@@ -67,6 +67,7 @@ object CsvExporter {
                 "Holiday Pay ($)",
                 "Gross Straight-Time Pay ($)",
                 "Shifts",
+                "Off Days",
             ).joinToString(",") { csvCell(it) }
         )
 
@@ -86,6 +87,7 @@ object CsvExporter {
                     money(s.holidayPay),
                     money(s.totalPay),
                     s.shiftCount.toString(),
+                    s.offDays.toString(),
                 ).joinToString(",")
             )
         }
@@ -94,6 +96,8 @@ object CsvExporter {
         val totalHolH = summaries.sumOf { it.holidayHours }
         val totalRegP = summaries.sumOf { it.regularPay }
         val totalHolP = summaries.sumOf { it.holidayPay }
+        val totalShifts = summaries.sumOf { it.shiftCount }
+        val totalOffDays = summaries.sumOf { it.offDays }
         val grandTotal = PayrollMath.round2(totalRegP + totalHolP)
 
         sb.appendLine(
@@ -110,7 +114,8 @@ object CsvExporter {
                 money(totalRegP),
                 money(totalHolP),
                 money(grandTotal),
-                entries.size.toString(),
+                totalShifts.toString(),
+                totalOffDays.toString(),
             ).joinToString(",")
         )
 
@@ -129,11 +134,17 @@ object CsvExporter {
                 "Holiday Pay ($)",
                 "Total Pay ($)",
                 "Entered By",
+                "Status",
                 "Notes",
             ).joinToString(",") { csvCell(it) }
         )
 
         entries.sortedWith(compareBy({ it.storeName }, { it.employeeName }, { it.workDate })).forEach { e ->
+            val status = when {
+                e.isDayOff -> "Off Day"
+                e.holidayHours > 0.0 -> "Holiday (1.5x)"
+                else -> "Worked"
+            }
             sb.appendLine(
                 listOf(
                     csvCell(e.workDate),
@@ -147,6 +158,7 @@ object CsvExporter {
                     money(e.holidayPay),
                     money(e.totalPay),
                     csvCell(e.enteredByRole),
+                    csvCell(status),
                     csvCell(e.notes),
                 ).joinToString(",")
             )
@@ -180,10 +192,16 @@ object CsvExporter {
                 "Regular Pay ($)",
                 "Holiday Pay ($)",
                 "Total Pay ($)",
+                "Status",
                 "Notes",
             ).joinToString(",") { csvCell(it) }
         )
         entries.sortedBy { it.workDate }.forEach { e ->
+            val status = when {
+                e.isDayOff -> "Off Day"
+                e.holidayHours > 0.0 -> "Holiday (1.5x)"
+                else -> "Worked"
+            }
             sb.appendLine(
                 listOf(
                     csvCell(e.workDate),
@@ -192,6 +210,7 @@ object CsvExporter {
                     money(e.regularPay),
                     money(e.holidayPay),
                     money(e.totalPay),
+                    csvCell(status),
                     csvCell(e.notes),
                 ).joinToString(",")
             )
@@ -208,6 +227,7 @@ object CsvExporter {
                 money(regP),
                 money(holP),
                 money(regP + holP),
+                csvCell(""),
                 csvCell(""),
             ).joinToString(",")
         )

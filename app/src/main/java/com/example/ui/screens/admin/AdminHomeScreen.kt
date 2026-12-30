@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Assessment
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Storefront
@@ -64,7 +65,9 @@ import com.example.data.PayrollMath
 import com.example.data.Store
 import com.example.data.TimeEntry
 import com.example.data.UiState
+import com.example.ai.PayrollContextBuilder
 import com.example.ui.components.ExportCsvDialog
+import com.example.ui.components.PayrollAiSheet
 import com.example.ui.components.ShiftEditorSheet
 import com.example.viewmodel.AdminViewModel
 
@@ -101,6 +104,7 @@ fun AdminHomeScreen(
     var shiftTargetEmployee by remember { mutableStateOf<Employee?>(null) }
     var shiftToEdit by remember { mutableStateOf<TimeEntry?>(null) }
     var pendingCsvExport by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showAiSheet by remember { mutableStateOf(false) }
 
     val saveCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -162,6 +166,16 @@ fun AdminHomeScreen(
                     },
                     actions = {
                         if (currentSnapshot != null) {
+                            IconButton(
+                                onClick = { showAiSheet = true },
+                                modifier = Modifier.testTag("admin_topbar_ai_button"),
+                            ) {
+                                Icon(
+                                    Icons.Rounded.AutoAwesome,
+                                    contentDescription = "Payroll AI assistant",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                             IconButton(
                                 onClick = {
                                     pendingCsvExport = viewModel.buildCsvForCurrentView(currentSnapshot)
@@ -427,8 +441,8 @@ fun AdminHomeScreen(
                 allowRateOverride = true,
                 isBusy = isBusy,
                 onDismiss = { shiftTargetEmployee = null },
-                onSave = { date, reg, hol, notes, overrideRate ->
-                    viewModel.addTimeEntry(targetEmp, date, reg, hol, notes, overrideRate) { ok ->
+                onSave = { date, reg, hol, notes, overrideRate, isDayOff ->
+                    viewModel.addTimeEntry(targetEmp, date, reg, hol, notes, overrideRate, isDayOff) { ok ->
                         if (ok) shiftTargetEmployee = null
                     }
                 },
@@ -447,8 +461,8 @@ fun AdminHomeScreen(
                 allowRateOverride = true,
                 isBusy = isBusy,
                 onDismiss = { shiftToEdit = null },
-                onSave = { date, reg, hol, notes, overrideRate ->
-                    viewModel.updateTimeEntry(editShift, date, reg, hol, notes, overrideRate) { ok ->
+                onSave = { date, reg, hol, notes, overrideRate, isDayOff ->
+                    viewModel.updateTimeEntry(editShift, date, reg, hol, notes, overrideRate, isDayOff) { ok ->
                         if (ok) shiftToEdit = null
                     }
                 },
@@ -477,6 +491,25 @@ fun AdminHomeScreen(
                     }
                     pendingCsvExport = null
                 },
+            )
+        }
+        if (showAiSheet && currentSnapshot != null) {
+            PayrollAiSheet(
+                title = "Payroll Assistant",
+                subtitle = "Powered by Gemini · Current view snapshot",
+                contextSummary = PayrollContextBuilder.buildAdminContext(
+                    snapshot = currentSnapshot,
+                    weekStartIso = weekStart,
+                    periodWeeks = reportPeriodWeeks,
+                    storeFilterId = storeFilter,
+                ),
+                quickPrompts = listOf(
+                    "Summarize this period's payroll",
+                    "Compare my 3 stores",
+                    "Show holiday & schedule breakdown",
+                    "When is payday?",
+                ),
+                onDismiss = { showAiSheet = false },
             )
         }
     }

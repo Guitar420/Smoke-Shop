@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -68,9 +69,12 @@ import com.example.data.PayFrequency
 import com.example.data.PayrollMath
 import com.example.data.TimeEntry
 import com.example.data.UiState
+import com.example.ai.PayrollContextBuilder
+import com.example.ui.components.DayOffBadge
 import com.example.ui.components.ExportCsvDialog
 import com.example.ui.components.HolidayBadge
 import com.example.ui.components.PayScheduleBadge
+import com.example.ui.components.PayrollAiSheet
 import com.example.ui.components.ShiftEditorSheet
 import com.example.ui.components.WeekSelectorBar
 import com.example.ui.theme.ForestPine
@@ -97,6 +101,7 @@ fun EmployeeHomeScreen(
     var showLogShift by remember { mutableStateOf(false) }
     var shiftToEdit by remember { mutableStateOf<TimeEntry?>(null) }
     var pendingCsvExport by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showAiSheet by remember { mutableStateOf(false) }
 
     val saveCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -160,6 +165,16 @@ fun EmployeeHomeScreen(
                 },
                 actions = {
                     if (currentSnapshot != null && currentEmployee != null) {
+                        IconButton(
+                            onClick = { showAiSheet = true },
+                            modifier = Modifier.testTag("employee_ai_button"),
+                        ) {
+                            Icon(
+                                Icons.Rounded.AutoAwesome,
+                                contentDescription = "Earnings AI assistant",
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 pendingCsvExport = viewModel.buildPersonalCsv(currentEmployee, currentSnapshot)
@@ -490,13 +505,18 @@ fun EmployeeHomeScreen(
                                                         text = PayrollMath.formatShiftDate(entry.workDate),
                                                         style = MaterialTheme.typography.titleSmall,
                                                     )
-                                                    if (entry.holidayHours > 0.0) {
-                                                        HolidayBadge()
+                                                    when {
+                                                        entry.isDayOff -> DayOffBadge()
+                                                        entry.holidayHours > 0.0 -> HolidayBadge()
                                                     }
                                                 }
                                                 Text(
-                                                    text = "${PayrollMath.formatHours(entry.regularHours)}h regular" +
-                                                        if (entry.holidayHours > 0.0) " + ${PayrollMath.formatHours(entry.holidayHours)}h holiday (1.5×)" else "",
+                                                    text = if (entry.isDayOff) {
+                                                        "Off day · 0h"
+                                                    } else {
+                                                        "${PayrollMath.formatHours(entry.regularHours)}h regular" +
+                                                            if (entry.holidayHours > 0.0) " + ${PayrollMath.formatHours(entry.holidayHours)}h holiday (1.5×)" else ""
+                                                    },
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
@@ -509,9 +529,9 @@ fun EmployeeHomeScreen(
                                                 }
                                             }
                                             Text(
-                                                text = PayrollMath.formatCurrency(entry.totalPay),
+                                                text = if (entry.isDayOff) "Off" else PayrollMath.formatCurrency(entry.totalPay),
                                                 style = TabularMoneyStyle.copy(fontSize = 15.sp),
-                                                color = MaterialTheme.colorScheme.primary,
+                                                color = if (entry.isDayOff) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                                             )
                                             IconButton(onClick = { shiftToEdit = entry }) {
                                                 Icon(Icons.Rounded.Edit, contentDescription = "Edit shift", modifier = Modifier.size(19.dp))
@@ -545,8 +565,8 @@ fun EmployeeHomeScreen(
                 allowRateOverride = false,
                 isBusy = isBusy,
                 onDismiss = { showLogShift = false },
-                onSave = { date, reg, hol, notes, _ ->
-                    viewModel.logShift(currentEmployee, date, reg, hol, notes) { ok ->
+                onSave = { date, reg, hol, notes, _, isDayOff ->
+                    viewModel.logShift(currentEmployee, date, reg, hol, notes, isDayOff) { ok ->
                         if (ok) showLogShift = false
                     }
                 },
@@ -565,8 +585,8 @@ fun EmployeeHomeScreen(
                 allowRateOverride = false,
                 isBusy = isBusy,
                 onDismiss = { shiftToEdit = null },
-                onSave = { date, reg, hol, notes, _ ->
-                    viewModel.updateShift(editShift, date, reg, hol, notes) { ok ->
+                onSave = { date, reg, hol, notes, _, isDayOff ->
+                    viewModel.updateShift(editShift, date, reg, hol, notes, isDayOff) { ok ->
                         if (ok) shiftToEdit = null
                     }
                 },
@@ -595,6 +615,23 @@ fun EmployeeHomeScreen(
                     }
                     pendingCsvExport = null
                 },
+            )
+        }
+        if (showAiSheet && currentSnapshot != null && currentEmployee != null) {
+            PayrollAiSheet(
+                title = "Earnings Assistant",
+                subtitle = "Powered by Gemini · Your shifts only",
+                contextSummary = PayrollContextBuilder.buildEmployeeContext(
+                    employee = currentEmployee,
+                    snapshot = currentSnapshot,
+                    weekStartIso = weekStart,
+                ),
+                quickPrompts = listOf(
+                    "Break down my earnings",
+                    "Which days earn 1.5× holiday pay?",
+                    "When is my next payday?",
+                ),
+                onDismiss = { showAiSheet = false },
             )
         }
     }

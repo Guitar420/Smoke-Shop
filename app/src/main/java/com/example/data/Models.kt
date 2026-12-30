@@ -98,6 +98,7 @@ data class TimeEntry(
     val regularPay: Double = 0.0,
     val holidayPay: Double = 0.0,
     val totalPay: Double = 0.0,
+    val isDayOff: Boolean = false,
     val notes: String = "",
     val enteredByUid: String = "",
     val enteredByRole: String = "EMPLOYEE",
@@ -121,6 +122,7 @@ data class EmployeeWeeklySummary(
     val holidayPay: Double,
     val totalPay: Double,
     val shiftCount: Int,
+    val offDays: Int = 0,
 ) {
     val totalHours: Double get() = regularHours + holidayHours
 }
@@ -136,6 +138,7 @@ data class StoreWeeklySummary(
     val holidayPay: Double,
     val totalPay: Double,
     val shiftCount: Int,
+    val offDays: Int = 0,
 ) {
     val totalHours: Double get() = regularHours + holidayHours
 }

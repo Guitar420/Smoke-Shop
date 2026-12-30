@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material.icons.rounded.Share
@@ -221,6 +222,34 @@ fun HolidayBadge(modifier: Modifier = Modifier) {
 }
 
 @Composable
+fun DayOffBadge(modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier,
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = RoundedCornerShape(999.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.EventBusy,
+                contentDescription = null,
+                modifier = Modifier.size(12.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = "Off Day",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
 fun StoreCodeBadge(
     code: String,
     slotIndex: Int,
@@ -355,7 +384,7 @@ fun ShiftEditorSheet(
     allowRateOverride: Boolean,
     isBusy: Boolean,
     onDismiss: () -> Unit,
-    onSave: (workDate: String, regularHours: Double, holidayHours: Double, notes: String, overrideRate: Double?) -> Unit,
+    onSave: (workDate: String, regularHours: Double, holidayHours: Double, notes: String, overrideRate: Double?, isDayOff: Boolean) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val effectiveWeekStart = remember(existingEntry, weekStartIso) {
@@ -372,11 +401,12 @@ fun ShiftEditorSheet(
     }
 
     var selectedDate by remember { mutableStateOf(defaultDate) }
+    var isDayOff by remember { mutableStateOf(existingEntry?.isDayOff ?: false) }
     var hoursText by remember {
         mutableStateOf(
             existingEntry?.let {
                 val total = PayrollMath.round2(it.regularHours + it.holidayHours)
-                if (total > 0.0) PayrollMath.formatHours(total) else ""
+                if (total > 0.0) PayrollMath.formatHours(total) else "8"
             } ?: "8"
         )
     }
@@ -387,10 +417,10 @@ fun ShiftEditorSheet(
     var validationError by remember { mutableStateOf<String?>(null) }
 
     val holidayName = remember(selectedDate) { PayrollMath.holidayNameForDate(selectedDate) }
-    val isHolidayDate = holidayName != null
-    val parsedHours = hoursText.toDoubleOrNull() ?: 0.0
-    val parsedReg = if (isHolidayDate) 0.0 else parsedHours
-    val parsedHol = if (isHolidayDate) parsedHours else 0.0
+    val isHolidayDate = !isDayOff && holidayName != null
+    val parsedHours = if (isDayOff) 0.0 else (hoursText.toDoubleOrNull() ?: 0.0)
+    val parsedReg = if (isDayOff || isHolidayDate) 0.0 else parsedHours
+    val parsedHol = if (!isDayOff && isHolidayDate) parsedHours else 0.0
     val effectiveRate = if (allowRateOverride) {
         rateText.toDoubleOrNull() ?: baseHourlyRate
     } else {
@@ -509,147 +539,238 @@ fun ShiftEditorSheet(
                 }
             }
 
-            // Holiday eligibility banner / rule note
-            if (isHolidayDate) {
+            // Day status toggle: Worked Shift vs Off Day
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilterChip(
+                    selected = !isDayOff,
+                    onClick = {
+                        isDayOff = false
+                        validationError = null
+                    },
+                    label = { Text("Worked Shift") },
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("shift_status_worked_chip"),
+                )
+                FilterChip(
+                    selected = isDayOff,
+                    onClick = {
+                        isDayOff = true
+                        validationError = null
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.EventBusy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    label = { Text("Off Day") },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("shift_status_off_chip"),
+                )
+            }
+
+            if (isDayOff) {
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(38.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)),
+                                .background(MaterialTheme.colorScheme.secondaryContainer),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Star,
+                                imageVector = Icons.Rounded.EventBusy,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "$holidayName · Paid at 1.5× automatically",
+                                text = "Marked as Off Day",
                                 style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
                             )
                             Text(
-                                text = "${PayrollMath.formatCurrency(effectiveRate * HOLIDAY_MULTIPLIER)}/hr applies to all hours worked on this date.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                                text = "Records 0 hours and $0.00 pay for ${PayrollMath.formatShortDate(selectedDate)}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
                 }
             } else {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                ) {
-                    Row(
+                // Holiday eligibility banner / rule note
+                if (isHolidayDate) {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Star,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "$holidayName · Paid at 1.5× automatically",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                )
+                                Text(
+                                    text = "${PayrollMath.formatCurrency(effectiveRate * HOLIDAY_MULTIPLIER)}/hr applies to all hours worked on this date.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = "1.5× holiday pay applies only to Thanksgiving, Christmas Eve & Christmas Day.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // Hours input (automatically 1.5x on eligible holidays, 1.0x straight time otherwise)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = hoursText,
+                        onValueChange = { input ->
+                            if (input.isEmpty() || input.matches(Regex("^\\d{0,2}(\\.\\d{0,2})?$"))) {
+                                hoursText = input
+                                validationError = null
+                            }
+                        },
+                        label = {
+                            Text(
+                                if (isHolidayDate) "Hours Worked ($holidayName · 1.5×)"
+                                else "Hours Worked (1.0× straight time)"
+                            )
+                        },
+                        suffix = { Text("hrs") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = "1.5× holiday pay applies only to Thanksgiving, Christmas Eve & Christmas Day.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-
-            // Hours input (automatically 1.5x on eligible holidays, 1.0x straight time otherwise)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = hoursText,
-                    onValueChange = { input ->
-                        if (input.isEmpty() || input.matches(Regex("^\\d{0,2}(\\.\\d{0,2})?$"))) {
-                            hoursText = input
-                            validationError = null
-                        }
-                    },
-                    label = {
-                        Text(
-                            if (isHolidayDate) "Hours Worked ($holidayName · 1.5×)"
-                            else "Hours Worked (1.0× straight time)"
-                        )
-                    },
-                    suffix = { Text("hrs") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(if (isHolidayDate) "shift_holiday_hours_input" else "shift_regular_hours_input"),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("4", "6", "8", "10", "12").forEach { preset ->
-                        FilterChip(
-                            selected = hoursText == preset,
-                            onClick = {
-                                hoursText = preset
-                                validationError = null
-                            },
-                            label = { Text("${preset}h") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = if (isHolidayDate) {
-                                    MaterialTheme.colorScheme.tertiaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer
+                            .testTag(if (isHolidayDate) "shift_holiday_hours_input" else "shift_regular_hours_input"),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf("4", "6", "8", "10", "12").forEach { preset ->
+                            FilterChip(
+                                selected = hoursText == preset,
+                                onClick = {
+                                    hoursText = preset
+                                    validationError = null
                                 },
-                            ),
-                        )
+                                label = { Text("${preset}h") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = if (isHolidayDate) {
+                                        MaterialTheme.colorScheme.tertiaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    },
+                                ),
+                            )
+                        }
                     }
                 }
-            }
 
-            // Admin-only hourly rate override
-            if (allowRateOverride) {
-                OutlinedTextField(
-                    value = rateText,
-                    onValueChange = { input ->
-                        if (input.isEmpty() || input.matches(Regex("^\\d{0,3}(\\.\\d{0,2})?$"))) {
-                            rateText = input
-                            validationError = null
-                        }
-                    },
-                    label = { Text("Hourly Rate for Shift (Admin Override)") },
-                    prefix = { Text("$") },
-                    suffix = { Text("/hr") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("shift_rate_override_input"),
-                )
+                // Admin-only hourly rate override
+                if (allowRateOverride) {
+                    OutlinedTextField(
+                        value = rateText,
+                        onValueChange = { input ->
+                            if (input.isEmpty() || input.matches(Regex("^\\d{0,3}(\\.\\d{0,2})?$"))) {
+                                rateText = input
+                                validationError = null
+                            }
+                        },
+                        label = { Text("Hourly Rate for Shift (Admin Override)") },
+                        prefix = { Text("$") },
+                        suffix = { Text("/hr") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("shift_rate_override_input"),
+                    )
+                }
             }
 
             OutlinedTextField(
                 value = notes,
                 onValueChange = { if (it.length <= 240) notes = it },
-                label = { Text("Shift Note (optional)") },
-                placeholder = { Text("e.g. Christmas Eve close, inventory") },
+                label = { Text(if (isDayOff) "Off Day Note (optional)" else "Shift Note (optional)") },
+                placeholder = {
+                    Text(
+                        if (isDayOff) "e.g. Scheduled off, sick day, requested off"
+                        else "e.g. Christmas Eve close, inventory"
+                    )
+                },
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -657,72 +778,74 @@ fun ShiftEditorSheet(
             )
 
             // Live straight-time payout calculation card
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+            if (!isDayOff) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                 ) {
-                    if (isHolidayDate) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "$holidayName 1.5× (${PayrollMath.formatHours(parsedHol)}h × ${PayrollMath.formatCurrency(effectiveRate * HOLIDAY_MULTIPLIER)})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.tertiary,
-                            )
-                            Text(
-                                text = PayrollMath.formatCurrency(holPay),
-                                style = TabularLabelStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.tertiary,
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = "Regular (${PayrollMath.formatHours(parsedReg)}h × ${PayrollMath.formatCurrency(effectiveRate)})",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Text(
-                                text = PayrollMath.formatCurrency(regPay),
-                                style = TabularLabelStyle.copy(fontSize = 13.sp),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Column {
+                        if (isHolidayDate) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "$holidayName 1.5× (${PayrollMath.formatHours(parsedHol)}h × ${PayrollMath.formatCurrency(effectiveRate * HOLIDAY_MULTIPLIER)})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                )
+                                Text(
+                                    text = PayrollMath.formatCurrency(holPay),
+                                    style = TabularLabelStyle.copy(fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                )
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = "Regular (${PayrollMath.formatHours(parsedReg)}h × ${PayrollMath.formatCurrency(effectiveRate)})",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Text(
+                                    text = PayrollMath.formatCurrency(regPay),
+                                    style = TabularLabelStyle.copy(fontSize = 13.sp),
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Shift Gross Pay",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Text(
+                                    text = "Payday ${PayrollMath.formatPayday(PayrollMath.weekStartForDate(selectedDate), periodWeeks)} · No taxes",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                )
+                            }
                             Text(
-                                text = "Shift Gross Pay",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                            Text(
-                                text = "Payday ${PayrollMath.formatPayday(PayrollMath.weekStartForDate(selectedDate), periodWeeks)} · No taxes",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
+                                text = PayrollMath.formatCurrency(totalPay),
+                                style = TabularMoneyStyle.copy(fontSize = 22.sp),
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
-                        Text(
-                            text = PayrollMath.formatCurrency(totalPay),
-                            style = TabularMoneyStyle.copy(fontSize = 22.sp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
                     }
                 }
             }
@@ -737,17 +860,21 @@ fun ShiftEditorSheet(
 
             Button(
                 onClick = {
-                    val hrs = hoursText.toDoubleOrNull() ?: 0.0
-                    val reg = if (isHolidayDate) 0.0 else hrs
-                    val hol = if (isHolidayDate) hrs else 0.0
-                    val rate = if (allowRateOverride) rateText.toDoubleOrNull() else null
-                    when {
-                        hrs <= 0.0 -> validationError = "Enter hours worked greater than 0."
-                        hrs > 24.0 -> validationError = "Total shift hours cannot exceed 24 in a single day."
-                        allowRateOverride && (rate == null || rate < 0.01 || rate > 500.0) ->
-                            validationError = "Hourly rate must be between $0.01 and $500.00."
-                        else -> {
-                            onSave(selectedDate, reg, hol, notes.trim(), rate)
+                    if (isDayOff) {
+                        onSave(selectedDate, 0.0, 0.0, notes.trim(), null, true)
+                    } else {
+                        val hrs = hoursText.toDoubleOrNull() ?: 0.0
+                        val reg = if (isHolidayDate) 0.0 else hrs
+                        val hol = if (isHolidayDate) hrs else 0.0
+                        val rate = if (allowRateOverride) rateText.toDoubleOrNull() else null
+                        when {
+                            hrs <= 0.0 -> validationError = "Enter hours worked greater than 0."
+                            hrs > 24.0 -> validationError = "Total shift hours cannot exceed 24 in a single day."
+                            allowRateOverride && (rate == null || rate < 0.01 || rate > 500.0) ->
+                                validationError = "Hourly rate must be between $0.01 and $500.00."
+                            else -> {
+                                onSave(selectedDate, reg, hol, notes.trim(), rate, false)
+                            }
                         }
                     }
                 },
@@ -758,7 +885,15 @@ fun ShiftEditorSheet(
                     .heightIn(min = 52.dp)
                     .testTag("shift_save_button"),
             ) {
-                Text(if (isBusy) "Saving…" else if (existingEntry == null) "Save Shift Entry" else "Update Shift Entry")
+                Text(
+                    when {
+                        isBusy -> "Saving…"
+                        isDayOff && existingEntry == null -> "Save Off Day"
+                        isDayOff -> "Update Off Day"
+                        existingEntry == null -> "Save Shift Entry"
+                        else -> "Update Shift Entry"
+                    }
+                )
             }
         }
     }

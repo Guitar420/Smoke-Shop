@@ -420,4 +420,79 @@ test("Employee time entries enforce straight-time, 1.5x holiday math, and owners
     })
   );
   await assertSucceeds(empDb.collection("time_entries").doc("jordan_shift_1").delete());
+
+  // Valid Off Day entry: 0 hours, $0 pay, isDayOff = true
+  await assertSucceeds(
+    empDb.collection("time_entries").doc("jordan_off_day").set({
+      storeId: "store_1",
+      storeName: "Downtown",
+      employeeId: "emp_jordan",
+      employeeName: "Jordan Patel",
+      employeeEmail: EMP_A_EMAIL,
+      weekStart: "2026-12-25",
+      workDate: "2026-12-29",
+      regularHours: 0.0,
+      holidayHours: 0.0,
+      hourlyRate: 20.0,
+      regularPay: 0.0,
+      holidayPay: 0.0,
+      totalPay: 0.0,
+      isDayOff: true,
+      notes: "Scheduled off day",
+      enteredByUid: EMP_A_UID,
+      enteredByRole: "EMPLOYEE",
+      createdAt: pastDate(2000),
+      updatedAt: pastDate(2000),
+    })
+  );
+
+  // Reject Off Day with non-zero hours
+  await assertFails(
+    empDb.collection("time_entries").doc("jordan_bad_off_day").set({
+      storeId: "store_1",
+      storeName: "Downtown",
+      employeeId: "emp_jordan",
+      employeeName: "Jordan Patel",
+      employeeEmail: EMP_A_EMAIL,
+      weekStart: "2026-12-25",
+      workDate: "2026-12-29",
+      regularHours: 4.0,
+      holidayHours: 0.0,
+      hourlyRate: 20.0,
+      regularPay: 80.0,
+      holidayPay: 0.0,
+      totalPay: 80.0,
+      isDayOff: true,
+      notes: "Should fail",
+      enteredByUid: EMP_A_UID,
+      enteredByRole: "EMPLOYEE",
+      createdAt: pastDate(2000),
+      updatedAt: pastDate(2000),
+    })
+  );
+
+  // Reject worked day (isDayOff = false) with 0 hours
+  await assertFails(
+    empDb.collection("time_entries").doc("jordan_zero_work").set({
+      storeId: "store_1",
+      storeName: "Downtown",
+      employeeId: "emp_jordan",
+      employeeName: "Jordan Patel",
+      employeeEmail: EMP_A_EMAIL,
+      weekStart: "2026-12-25",
+      workDate: "2026-12-29",
+      regularHours: 0.0,
+      holidayHours: 0.0,
+      hourlyRate: 20.0,
+      regularPay: 0.0,
+      holidayPay: 0.0,
+      totalPay: 0.0,
+      isDayOff: false,
+      notes: "Should fail",
+      enteredByUid: EMP_A_UID,
+      enteredByRole: "EMPLOYEE",
+      createdAt: pastDate(2000),
+      updatedAt: pastDate(2000),
+    })
+  );
 });

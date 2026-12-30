@@ -115,6 +115,7 @@ class EmployeeViewModel(
         regularHours: Double,
         holidayHours: Double,
         notes: String,
+        isDayOff: Boolean = false,
         onComplete: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
@@ -127,11 +128,16 @@ class EmployeeViewModel(
                 notes = notes,
                 enteredByRole = UserRole.EMPLOYEE,
                 overrideRate = null,
+                isDayOff = isDayOff,
             )
             _isBusy.value = false
             result
                 .onSuccess {
-                    _message.value = "Hours logged for ${PayrollMath.formatShortDate(workDate)}."
+                    _message.value = if (isDayOff) {
+                        "Off day marked for ${PayrollMath.formatShortDate(workDate)}."
+                    } else {
+                        "Hours logged for ${PayrollMath.formatShortDate(workDate)}."
+                    }
                     onComplete(true)
                 }
                 .onFailure {
@@ -147,6 +153,7 @@ class EmployeeViewModel(
         regularHours: Double,
         holidayHours: Double,
         notes: String,
+        isDayOff: Boolean = false,
         onComplete: (Boolean) -> Unit = {},
     ) {
         viewModelScope.launch {
@@ -159,11 +166,12 @@ class EmployeeViewModel(
                 notes = notes,
                 isAdmin = false,
                 overrideRate = null,
+                isDayOff = isDayOff,
             )
             _isBusy.value = false
             result
                 .onSuccess {
-                    _message.value = "Shift updated."
+                    _message.value = if (isDayOff) "Off day updated." else "Shift updated."
                     onComplete(true)
                 }
                 .onFailure {

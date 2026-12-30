@@ -97,12 +97,15 @@ service cloud.firestore {
         data.employeeEmail == data.employeeEmail.lower() &&
         isValidIsoDate(data.weekStart) &&
         isValidIsoDate(data.workDate) &&
+        (!('isDayOff' in data) || data.isDayOff is bool) &&
         (data.regularHours is int || data.regularHours is float) &&
         data.regularHours >= 0.0 && data.regularHours <= 24.0 &&
         (data.holidayHours is int || data.holidayHours is float) &&
         data.holidayHours >= 0.0 && data.holidayHours <= 24.0 &&
-        (data.regularHours + data.holidayHours) > 0.0 &&
-        (data.regularHours + data.holidayHours) <= 24.0 &&
+        (
+          (('isDayOff' in data) && data.isDayOff == true && data.regularHours == 0.0 && data.holidayHours == 0.0) ||
+          ((!('isDayOff' in data) || data.isDayOff == false) && (data.regularHours + data.holidayHours) > 0.0 && (data.regularHours + data.holidayHours) <= 24.0)
+        ) &&
         (data.hourlyRate is int || data.hourlyRate is float) &&
         data.hourlyRate >= 0.01 && data.hourlyRate <= 500.0 &&
         (data.regularPay is int || data.regularPay is float) &&
@@ -230,7 +233,7 @@ service cloud.firestore {
           'storeId', 'storeName', 'employeeId', 'employeeName', 'employeeEmail',
           'weekStart', 'workDate', 'regularHours', 'holidayHours',
           'hourlyRate', 'regularPay', 'holidayPay', 'totalPay',
-          'notes', 'enteredByUid', 'enteredByRole', 'createdAt', 'updatedAt'
+          'isDayOff', 'notes', 'enteredByUid', 'enteredByRole', 'createdAt', 'updatedAt'
         ]) &&
         incoming().enteredByUid == request.auth.uid &&
         isValidTimeEntry(incoming()) && (
@@ -262,9 +265,9 @@ service cloud.firestore {
           (isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'storeName', 'employeeName', 'weekStart', 'workDate', 'regularHours', 'holidayHours',
-              'hourlyRate', 'regularPay', 'holidayPay', 'totalPay', 'notes', 'updatedAt'
+              'hourlyRate', 'regularPay', 'holidayPay', 'totalPay', 'isDayOff', 'notes', 'updatedAt'
             ])) ||
-          // Tier 2: Active employee can only update hours/date/notes on their own entry at unchanged hourly rate
+          // Tier 2: Active employee can only update hours/date/notes/off-day on their own entry at unchanged hourly rate
           (isEmailVerified() &&
             existing().employeeEmail == authEmail() &&
             incoming().hourlyRate == existing().hourlyRate &&
@@ -275,7 +278,7 @@ service cloud.firestore {
             get(/databases/$(database)/documents/employees/$(existing().employeeId)).data.employeeEmail == authEmail() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'weekStart', 'workDate', 'regularHours', 'holidayHours',
-              'regularPay', 'holidayPay', 'totalPay', 'notes', 'updatedAt'
+              'regularPay', 'holidayPay', 'totalPay', 'isDayOff', 'notes', 'updatedAt'
             ]))
         );
 
