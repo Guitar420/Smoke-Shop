@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">ShiftLedger</string>
+    <string name="brand_tagline">Straight-Time Payroll &amp; Holiday Tracking</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="no_taxes_note">Straight time only · No taxes deducted</string>
+    <string name="holiday_rate_badge">Holiday 1.5×</string>
+    <string name="export_csv">Export CSV</string>
+    <string name="share_csv">Share CSV</string>
+    <string name="save_csv">Save to device</string>
+</resources>

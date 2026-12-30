@@ -1,0 +1,6 @@
+{
+  "name": "ShiftLedger",
+  "description": "Multi-store employee payroll tracker with straight-time and 1.5x holiday pay, role-based logins, weekly summary reports, and CSV export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

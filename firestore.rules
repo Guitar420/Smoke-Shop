@@ -1,0 +1,288 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() &&
+        ('email' in request.auth.token) &&
+        request.auth.token.email is string &&
+        ('email_verified' in request.auth.token) &&
+        request.auth.token.email_verified == true;
+    }
+
+    function authEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (isEmailVerified() && authEmail() == 'the.real.guitar420@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidStoreId(id) {
+      return id in ['store_1', 'store_2', 'store_3'];
+    }
+
+    function isValidIsoDate(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidEmail(e) {
+      return e is string && e.size() >= 5 && e.size() <= 120 && e.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function approxEqual(a, b) {
+      return (a - b) <= 0.02 && (b - a) <= 0.02;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidStore(data) {
+      return data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 16 &&
+        (!('locationNote' in data) || (data.locationNote is string && data.locationNote.size() <= 120)) &&
+        data.slotIndex is int && data.slotIndex >= 0 && data.slotIndex <= 2 &&
+        data.maxEmployees is int && data.maxEmployees == 10 &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidEmployee(data) {
+      return isValidStoreId(data.storeId) &&
+        data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 60 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 80 &&
+        isValidEmail(data.employeeEmail) &&
+        data.employeeEmail == data.employeeEmail.lower() &&
+        (!('jobTitle' in data) || (data.jobTitle is string && data.jobTitle.size() <= 50)) &&
+        (data.hourlyRate is int || data.hourlyRate is float) &&
+        data.hourlyRate >= 0.01 && data.hourlyRate <= 500.0 &&
+        (!('payFrequency' in data) || data.payFrequency in ['WEEKLY', 'BIWEEKLY']) &&
+        data.active is bool &&
+        (!('linkedUid' in data) || (data.linkedUid is string && data.linkedUid.size() <= 128)) &&
+        data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTimeEntry(data) {
+      return isValidStoreId(data.storeId) &&
+        data.storeName is string && data.storeName.size() >= 1 && data.storeName.size() <= 60 &&
+        isValidId(data.employeeId) &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 80 &&
+        isValidEmail(data.employeeEmail) &&
+        data.employeeEmail == data.employeeEmail.lower() &&
+        isValidIsoDate(data.weekStart) &&
+        isValidIsoDate(data.workDate) &&
+        (data.regularHours is int || data.regularHours is float) &&
+        data.regularHours >= 0.0 && data.regularHours <= 24.0 &&
+        (data.holidayHours is int || data.holidayHours is float) &&
+        data.holidayHours >= 0.0 && data.holidayHours <= 24.0 &&
+        (data.regularHours + data.holidayHours) > 0.0 &&
+        (data.regularHours + data.holidayHours) <= 24.0 &&
+        (data.hourlyRate is int || data.hourlyRate is float) &&
+        data.hourlyRate >= 0.01 && data.hourlyRate <= 500.0 &&
+        (data.regularPay is int || data.regularPay is float) &&
+        data.regularPay >= 0.0 &&
+        (data.holidayPay is int || data.holidayPay is float) &&
+        data.holidayPay >= 0.0 &&
+        (data.totalPay is int || data.totalPay is float) &&
+        data.totalPay >= 0.0 &&
+        approxEqual(data.regularPay, data.regularHours * data.hourlyRate) &&
+        approxEqual(data.holidayPay, data.holidayHours * data.hourlyRate * 1.5) &&
+        approxEqual(data.totalPay, data.regularPay + data.holidayPay) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 240)) &&
+        data.enteredByUid is string && data.enteredByUid.size() >= 1 && data.enteredByUid.size() <= 128 &&
+        data.enteredByRole in ['ADMIN', 'EMPLOYEE'] &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminMarker(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- /admins/{uid} ---
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isAdmin() &&
+        isValidId(uid) &&
+        incoming().keys().hasAll(['uid', 'createdAt']) &&
+        incoming().keys().hasOnly(['uid', 'createdAt']) &&
+        incoming().uid == uid &&
+        isValidAdminMarker(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // --- /stores/{storeId} ---
+    // Strictly Admin-only; employee records carry their synced storeName so employees never need store list access.
+    match /stores/{storeId} {
+      allow get: if isAdmin() && isValidStoreId(storeId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidStoreId(storeId) &&
+        incoming().keys().hasAll(['name', 'code', 'slotIndex', 'maxEmployees', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'code', 'locationNote', 'slotIndex', 'maxEmployees', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        incoming().ownerUid == request.auth.uid &&
+        isValidStore(incoming());
+
+      allow update: if isAdmin() &&
+        isValidStoreId(storeId) &&
+        isValidStore(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().slotIndex == existing().slotIndex &&
+        incoming().maxEmployees == existing().maxEmployees &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'locationNote', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // --- /employees/{employeeId} ---
+    match /employees/{employeeId} {
+      // Admins see all employees. Employees can ONLY read their own verified-email record.
+      allow get: if isSignedIn() && isValidId(employeeId) && (
+        isAdmin() ||
+        (isEmailVerified() && existing().employeeEmail == authEmail())
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isEmailVerified() && resource.data.employeeEmail == authEmail())
+      );
+
+      allow create: if isAdmin() &&
+        isValidId(employeeId) &&
+        incoming().keys().hasAll(['storeId', 'storeName', 'fullName', 'employeeEmail', 'hourlyRate', 'active', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['storeId', 'storeName', 'fullName', 'employeeEmail', 'jobTitle', 'hourlyRate', 'payFrequency', 'active', 'linkedUid', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        incoming().ownerUid == request.auth.uid &&
+        isValidEmployee(incoming());
+
+      allow update: if isSignedIn() &&
+        isValidId(employeeId) &&
+        isValidEmployee(incoming()) &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt && (
+          // Tier 1: Admin can edit store assignment, synced storeName, name, email, title, rate, payFrequency, active state, or reset link
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['storeId', 'storeName', 'fullName', 'employeeEmail', 'jobTitle', 'hourlyRate', 'payFrequency', 'active', 'linkedUid', 'updatedAt'])) ||
+          // Tier 2: Employee can ONLY bind their own Auth UID on first sign-in
+          (isEmailVerified() &&
+            existing().active == true &&
+            existing().employeeEmail == authEmail() &&
+            (!('linkedUid' in existing()) || existing().linkedUid == '' || existing().linkedUid == request.auth.uid) &&
+            incoming().linkedUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'updatedAt']))
+        );
+
+      allow delete: if isAdmin() && isValidId(employeeId);
+    }
+
+    // --- /time_entries/{entryId} ---
+    match /time_entries/{entryId} {
+      // Admins see all shifts; employees see ONLY their own shifts matching their verified Google email.
+      allow get: if isSignedIn() && isValidId(entryId) && (
+        isAdmin() ||
+        (isEmailVerified() && existing().employeeEmail == authEmail())
+      );
+
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        (isEmailVerified() && resource.data.employeeEmail == authEmail())
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(entryId) &&
+        incoming().keys().hasAll([
+          'storeId', 'storeName', 'employeeId', 'employeeName', 'employeeEmail',
+          'weekStart', 'workDate', 'regularHours', 'holidayHours',
+          'hourlyRate', 'regularPay', 'holidayPay', 'totalPay',
+          'enteredByUid', 'enteredByRole', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'storeId', 'storeName', 'employeeId', 'employeeName', 'employeeEmail',
+          'weekStart', 'workDate', 'regularHours', 'holidayHours',
+          'hourlyRate', 'regularPay', 'holidayPay', 'totalPay',
+          'notes', 'enteredByUid', 'enteredByRole', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().enteredByUid == request.auth.uid &&
+        isValidTimeEntry(incoming()) && (
+          // Tier 1: Admin can log hours for any existing employee
+          (isAdmin() &&
+            incoming().enteredByRole == 'ADMIN' &&
+            exists(/databases/$(database)/documents/employees/$(incoming().employeeId))) ||
+          // Tier 2: Active employee can ONLY log hours for themselves at their assigned store & rate
+          (isEmailVerified() &&
+            incoming().enteredByRole == 'EMPLOYEE' &&
+            incoming().employeeEmail == authEmail() &&
+            exists(/databases/$(database)/documents/employees/$(incoming().employeeId)) &&
+            get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.active == true &&
+            get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.employeeEmail == authEmail() &&
+            get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.storeId == incoming().storeId &&
+            get(/databases/$(database)/documents/employees/$(incoming().employeeId)).data.hourlyRate == incoming().hourlyRate)
+        );
+
+      allow update: if isSignedIn() &&
+        isValidId(entryId) &&
+        isValidTimeEntry(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().employeeEmail == existing().employeeEmail &&
+        incoming().storeId == existing().storeId &&
+        incoming().enteredByUid == existing().enteredByUid &&
+        incoming().enteredByRole == existing().enteredByRole && (
+          // Tier 1: Admin can adjust hours, rate, week/date, storeName, or notes
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'storeName', 'employeeName', 'weekStart', 'workDate', 'regularHours', 'holidayHours',
+              'hourlyRate', 'regularPay', 'holidayPay', 'totalPay', 'notes', 'updatedAt'
+            ])) ||
+          // Tier 2: Active employee can only update hours/date/notes on their own entry at unchanged hourly rate
+          (isEmailVerified() &&
+            existing().employeeEmail == authEmail() &&
+            incoming().hourlyRate == existing().hourlyRate &&
+            incoming().employeeName == existing().employeeName &&
+            incoming().storeName == existing().storeName &&
+            exists(/databases/$(database)/documents/employees/$(existing().employeeId)) &&
+            get(/databases/$(database)/documents/employees/$(existing().employeeId)).data.active == true &&
+            get(/databases/$(database)/documents/employees/$(existing().employeeId)).data.employeeEmail == authEmail() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'weekStart', 'workDate', 'regularHours', 'holidayHours',
+              'regularPay', 'holidayPay', 'totalPay', 'notes', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isSignedIn() && isValidId(entryId) && (
+        isAdmin() ||
+        (isEmailVerified() && existing().employeeEmail == authEmail())
+      );
+    }
+  }
+}

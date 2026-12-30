@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "Store": {
+      "title": "Store",
+      "description": "One of the three nameable retail store locations managed by the administrator.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Display name of the store (1-60 chars)." },
+        "code": { "type": "string", "description": "Short store code such as S1, S2, S3 (1-16 chars)." },
+        "locationNote": { "type": "string", "description": "Optional street or location note (0-120 chars)." },
+        "slotIndex": { "type": "integer", "description": "Fixed store slot index (0, 1, or 2)." },
+        "maxEmployees": { "type": "integer", "description": "Maximum employee capacity for the store (10)." },
+        "ownerUid": { "type": "string", "description": "UID of the administrator who initialized the store." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["name", "code", "slotIndex", "maxEmployees", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "An employee assigned to a store with an hourly pay rate and Google Sign-In email.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "description": "Store document ID (store_1, store_2, or store_3)." },
+        "storeName": { "type": "string", "description": "Synced display name of the assigned store." },
+        "fullName": { "type": "string", "description": "Employee full name (1-80 chars)." },
+        "employeeEmail": { "type": "string", "description": "Lowercased Google account email authorized to sign in as this employee." },
+        "jobTitle": { "type": "string", "description": "Optional role title (0-50 chars)." },
+        "hourlyRate": { "type": "number", "description": "Base straight-time hourly rate in USD (0.01-500.0)." },
+        "payFrequency": { "type": "string", "enum": ["WEEKLY", "BIWEEKLY"], "description": "Pay schedule for the employee (defaults to WEEKLY if omitted)." },
+        "active": { "type": "boolean", "description": "Whether the employee login is active." },
+        "linkedUid": { "type": "string", "description": "Optional Firebase Auth UID linked after the employee's first Google Sign-In." },
+        "ownerUid": { "type": "string", "description": "Administrator UID who created this employee." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["storeId", "storeName", "fullName", "employeeEmail", "hourlyRate", "active", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "TimeEntry": {
+      "title": "TimeEntry",
+      "description": "A straight-time and 1.5x holiday hours entry for an employee in a specific week.",
+      "type": "object",
+      "properties": {
+        "storeId": { "type": "string", "description": "Store document ID (store_1, store_2, or store_3)." },
+        "storeName": { "type": "string", "description": "Denormalized store display name for reports and CSV export." },
+        "employeeId": { "type": "string", "description": "Referenced employee document ID." },
+        "employeeName": { "type": "string", "description": "Denormalized employee name for reports and CSV export." },
+        "employeeEmail": { "type": "string", "description": "Lowercased employee Google email for rule-enforced scoping." },
+        "weekStart": { "type": "string", "description": "Monday ISO date string (YYYY-MM-DD) for the pay week." },
+        "workDate": { "type": "string", "description": "ISO date string (YYYY-MM-DD) of the shift." },
+        "regularHours": { "type": "number", "description": "Straight-time regular hours worked (0.0-24.0)." },
+        "holidayHours": { "type": "number", "description": "Holiday hours worked paid at 1.5x rate (0.0-24.0)." },
+        "hourlyRate": { "type": "number", "description": "Base hourly rate snapshot at entry time (0.01-500.0)." },
+        "regularPay": { "type": "number", "description": "regularHours * hourlyRate (no taxes)." },
+        "holidayPay": { "type": "number", "description": "holidayHours * hourlyRate * 1.5 (no taxes)." },
+        "totalPay": { "type": "number", "description": "regularPay + holidayPay (straight time gross)." },
+        "notes": { "type": "string", "description": "Optional shift note (0-240 chars)." },
+        "enteredByUid": { "type": "string", "description": "Firebase Auth UID of the user who created this entry." },
+        "enteredByRole": { "type": "string", "enum": ["ADMIN", "EMPLOYEE"], "description": "Role of the user who logged the shift." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": [
+        "storeId",
+        "storeName",
+        "employeeId",
+        "employeeName",
+        "employeeEmail",
+        "weekStart",
+        "workDate",
+        "regularHours",
+        "holidayHours",
+        "hourlyRate",
+        "regularPay",
+        "holidayPay",
+        "totalPay",
+        "enteredByUid",
+        "enteredByRole",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Trusted administrator membership marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Administrator Firebase Auth UID." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp (FieldValue.serverTimestamp())." }
+      },
+      "required": ["uid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/stores/{storeId}": {
+      "schema": { "$ref": "#/entities/Store" },
+      "description": "Three nameable store locations (store_1, store_2, store_3)."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Employees assigned to stores with hourly rates and Google email logins."
+    },
+    "/time_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/TimeEntry" },
+      "description": "Weekly straight-time and 1.5x holiday shift entries."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Trusted administrator UID allowlist."
+    }
+  }
+}
